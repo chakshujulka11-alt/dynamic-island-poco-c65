@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle outer glow ring -->
+    <path
+        android:fillColor="#1A4F8CFF"
+        android:pathData="M24,42 L84,42 C90.6,42 96,47.4 96,54 C96,60.6 90.6,66 84,66 L24,66 C17.4,66 12,60.6 12,54 C12,47.4 17.4,42 24,42 Z" />
+    <!-- Dynamic Island pill -->
+    <path
+        android:fillColor="#000000"
+        android:strokeWidth="2"
+        android:strokeColor="#4F8CFF"
+        android:pathData="M26,44 L82,44 C87.5,44 92,48.5 92,54 C92,59.5 87.5,64 82,64 L26,64 C20.5,64 16,59.5 16,54 C16,48.5 20.5,44 26,44 Z" />
+    <!-- Camera lens dot -->
+    <path
+        android:fillColor="#1C2541"
+        android:pathData="M31,54m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path
+        android:fillColor="#4F8CFF"
+        android:pathData="M31,54m-2.2,0a2.2,2.2 0,1 1,4.4 0a2.2,2.2 0,1 1,-4.4 0" />
+    <!-- Music waveform bars -->
+    <path android:fillColor="#A78BFA" android:pathData="M62,50h3v8h-3z" />
+    <path android:fillColor="#4F8CFF" android:pathData="M67,47h3v14h-3z" />
+    <path android:fillColor="#34D399" android:pathData="M72,51h3v6h-3z" />
+    <path android:fillColor="#F472B6" android:pathData="M77,49h3v10h-3z" />
+</vector>

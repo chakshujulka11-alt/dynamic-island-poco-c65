@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.DynamicNotch" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#09090D</item>
+        <item name="android:statusBarColor">#09090D</item>
+        <item name="android:navigationBarColor">#09090D</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Dynamic Island</string>
+    <string name="notification_listener_label">Dynamic Island Alerts &amp; Media</string>
+    <string name="fgs_channel_name">Dynamic Island Service</string>
+    <string name="fgs_channel_desc">Keeps the Dynamic Island floating pill running smoothly.</string>
+    <string name="fgs_title">Dynamic Island is active</string>
+    <string name="fgs_text">Tap to open settings and customize your notch.</string>
+</resources>
