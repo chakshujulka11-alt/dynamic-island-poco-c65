@@ -21,6 +21,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
@@ -32,6 +33,8 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import com.dynamicnotch.app.data.BatteryInfo
+import com.dynamicnotch.app.data.CallInfo
+import com.dynamicnotch.app.data.CallState
 import com.dynamicnotch.app.data.IslandAlert
 import com.dynamicnotch.app.data.IslandConfig
 import com.dynamicnotch.app.data.IslandEventBus
@@ -40,6 +43,7 @@ import com.dynamicnotch.app.data.QuickControlId
 import com.dynamicnotch.app.data.TimerCommand
 import com.dynamicnotch.app.data.TimerInfo
 import com.dynamicnotch.app.util.QuickControlActions
+import kotlin.math.abs
 import kotlin.math.sin
 
 @SuppressLint("ViewConstructor")
@@ -57,24 +61,62 @@ class DynamicIslandOverlayView(
     private var torchOn = false
     private var currentBattery = BatteryInfo()
     private var currentTimer = TimerInfo()
+    private var currentCall = CallInfo()
 
     private var widthAnimator: ValueAnimator? = null
-    private var currentW = dp(128)
-    private var currentH = dp(34)
+    private var currentW = dp(104)
+    private var currentH = dp(28)
+
+    // Gesture tracking for ultra-reliable tap, double-tap & swipe volume on Poco C65 MIUI
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var startVolPercent = 50
+    private var isDraggingVolume = false
+    private var dragHandled = false
+    private var lastTapUpTimeMs = 0L
+    private val singleTapRunnable = Runnable {
+        if (!isExpandedMode(currentMode) && !isDraggingVolume) {
+            performHaptic()
+            openBestExpandedMode()
+        }
+    }
+    private val hideVolumeRunnable = Runnable {
+        if (currentMode == IslandMode.VOLUME_OSD) {
+            collapseToDefault()
+        }
+    }
+    private val autoCollapseRunnable = Runnable {
+        if (currentMode == IslandMode.ALERT_BANNER) {
+            collapseToDefault()
+        }
+    }
 
     // Sub-containers
     private val contentHost = FrameLayout(context)
     private val idleView = LinearLayout(context)
     private val compactMusicView = LinearLayout(context)
     private val compactTimerView = LinearLayout(context)
+    private val compactCallView = LinearLayout(context)
+    private val volumeOsdView = LinearLayout(context)
     private val alertBannerView = LinearLayout(context)
     private val expandedRoot = LinearLayout(context)
     private val expandedBody = FrameLayout(context)
     private val expandedTabBar = LinearLayout(context)
 
-    // Dynamic widgets
+    // Compact widgets
     private val compactWave = EqualizerWaveView(context)
     private val compactTimerText = TextView(context)
+    private val compactCallDot = View(context)
+    private val compactCallText = TextView(context)
+    private val compactCallWave = EqualizerWaveView(context, greenCallPalette = true)
+
+    // Volume OSD widgets
+    private val volumeOsdIcon = TextView(context)
+    private val volumeOsdBarTrack = FrameLayout(context)
+    private val volumeOsdBarFill = View(context)
+    private val volumeOsdPercent = TextView(context)
+
+    // Alert widgets
     private val alertBadge = TextView(context)
     private val alertTitle = TextView(context)
     private val alertSubtitle = TextView(context)
@@ -96,15 +138,15 @@ class DynamicIslandOverlayView(
     private val timerBigText = TextView(context)
     private val timerToggleBtn = TextView(context)
 
+    // Expanded call
+    private val callExpTitle = TextView(context)
+    private val callExpSubtitle = TextView(context)
+    private val callMuteBtn = TextView(context)
+    private val callSpeakerBtn = TextView(context)
+
     // Expanded apps
     private val appsGrid = GridLayout(context)
     private var appsLoadedKey = ""
-
-    private val autoCollapseRunnable = Runnable {
-        if (currentMode == IslandMode.ALERT_BANNER) {
-            collapseToDefault()
-        }
-    }
 
     init {
         clipChildren = true
@@ -112,10 +154,10 @@ class DynamicIslandOverlayView(
 
         pillBackground.shape = GradientDrawable.RECTANGLE
         pillBackground.setColor(Color.BLACK)
-        pillBackground.cornerRadius = dp(24).toFloat()
-        pillBackground.setStroke(dp(1), Color.parseColor("#2E2E38"))
+        pillBackground.cornerRadius = dp(20).toFloat()
+        pillBackground.setStroke(dp(1), Color.parseColor("#232530"))
         background = pillBackground
-        elevation = dp(10).toFloat()
+        elevation = dp(8).toFloat()
 
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -129,38 +171,142 @@ class DynamicIslandOverlayView(
         buildIdleView()
         buildCompactMusicView()
         buildCompactTimerView()
+        buildCompactCallView()
+        buildVolumeOsdView()
         buildAlertBannerView()
         buildExpandedRoot()
 
         applyMode(IslandMode.IDLE, animate = false)
+    }
 
-        setOnClickListener {
-            performHaptic()
-            when (currentMode) {
-                IslandMode.IDLE -> {
-                    when {
-                        currentConfig.timerEnabled && currentTimer.isActive -> applyMode(IslandMode.EXPANDED_TIMER, true)
-                        currentConfig.musicEnabled && isMusicPlaying -> applyMode(IslandMode.EXPANDED_MUSIC, true)
-                        currentConfig.quickControlsEnabled -> applyMode(IslandMode.EXPANDED_CONTROLS, true)
-                        currentConfig.musicEnabled -> applyMode(IslandMode.EXPANDED_MUSIC, true)
-                        currentConfig.quickAppsEnabled -> applyMode(IslandMode.EXPANDED_APPS, true)
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val touchSlop = dp(10).toFloat()
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downRawX = ev.rawX
+                downRawY = ev.rawY
+                isDraggingVolume = false
+                dragHandled = false
+                startVolPercent = QuickControlActions.getMusicVolumePercent(context)
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val dx = ev.rawX - downRawX
+                val dy = ev.rawY - downRawY
+
+                if (!isExpandedMode(currentMode)) {
+                    // Horizontal swipe on compact pill => live Volume control!
+                    if (abs(dx) > dp(16) && abs(dx) > abs(dy) * 1.15f) {
+                        handler.removeCallbacks(singleTapRunnable)
+                        isDraggingVolume = true
+                        dragHandled = true
+                        val deltaPercent = (dx / dp(140).toFloat()) * 100f
+                        val target = (startVolPercent + deltaPercent).toInt().coerceIn(0, 100)
+                        QuickControlActions.setMusicVolumePercent(context, target)
+                        showVolumeOsd(target)
+                        return true
+                    }
+                    // Swipe down on compact pill => open Quick Apps/Controls immediately!
+                    if (dy > dp(24) && abs(dy) > abs(dx) * 1.2f && !dragHandled) {
+                        handler.removeCallbacks(singleTapRunnable)
+                        dragHandled = true
+                        performHaptic()
+                        when {
+                            currentConfig.quickAppsEnabled -> applyMode(IslandMode.EXPANDED_APPS, true)
+                            currentConfig.quickControlsEnabled -> applyMode(IslandMode.EXPANDED_CONTROLS, true)
+                            else -> openBestExpandedMode()
+                        }
+                        return true
+                    }
+                } else {
+                    // Swipe up on expanded island => collapse smoothly!
+                    if (dy < -dp(36) && abs(dy) > abs(dx) * 1.4f && !dragHandled) {
+                        dragHandled = true
+                        performHaptic()
+                        collapseToDefault()
+                        return true
                     }
                 }
-                IslandMode.COMPACT_MUSIC -> applyMode(IslandMode.EXPANDED_MUSIC, true)
-                IslandMode.COMPACT_TIMER -> applyMode(IslandMode.EXPANDED_TIMER, true)
-                IslandMode.ALERT_BANNER -> collapseToDefault()
-                else -> Unit
+            }
+
+            MotionEvent.ACTION_UP -> {
+                val dx = abs(ev.rawX - downRawX)
+                val dy = abs(ev.rawY - downRawY)
+
+                if (isDraggingVolume) {
+                    isDraggingVolume = false
+                    handler.removeCallbacks(hideVolumeRunnable)
+                    handler.postDelayed(hideVolumeRunnable, 1600L)
+                    return true
+                }
+
+                if (!isExpandedMode(currentMode) && !dragHandled && dx < touchSlop * 2f && dy < touchSlop * 2f) {
+                    if (currentMode == IslandMode.ALERT_BANNER) {
+                        performHaptic()
+                        collapseToDefault()
+                        return true
+                    }
+
+                    val now = System.currentTimeMillis()
+                    if (now - lastTapUpTimeMs < 240L && currentConfig.musicEnabled) {
+                        // Double tap => instant Play / Pause
+                        handler.removeCallbacks(singleTapRunnable)
+                        lastTapUpTimeMs = 0L
+                        performHaptic()
+                        QuickControlActions.sendMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                    } else {
+                        lastTapUpTimeMs = now
+                        handler.removeCallbacks(singleTapRunnable)
+                        handler.postDelayed(singleTapRunnable, 220L)
+                    }
+                    return true
+                }
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                if (isDraggingVolume) {
+                    isDraggingVolume = false
+                    handler.removeCallbacks(hideVolumeRunnable)
+                    handler.postDelayed(hideVolumeRunnable, 1200L)
+                }
             }
         }
 
-        setOnLongClickListener {
-            performHaptic()
-            if (isExpandedMode(currentMode)) {
-                collapseToDefault()
-            } else if (currentConfig.quickControlsEnabled) {
-                applyMode(IslandMode.EXPANDED_CONTROLS, true)
-            }
+        return if (isExpandedMode(currentMode)) {
+            super.dispatchTouchEvent(ev)
+        } else {
             true
+        }
+    }
+
+    private fun openBestExpandedMode() {
+        when {
+            currentConfig.callAlertsEnabled && currentCall.state != CallState.IDLE -> applyMode(IslandMode.EXPANDED_CALL, true)
+            currentConfig.musicEnabled && isMusicPlaying -> applyMode(IslandMode.EXPANDED_MUSIC, true)
+            currentConfig.timerEnabled && currentTimer.isActive -> applyMode(IslandMode.EXPANDED_TIMER, true)
+            currentConfig.quickControlsEnabled -> applyMode(IslandMode.EXPANDED_CONTROLS, true)
+            currentConfig.quickAppsEnabled -> applyMode(IslandMode.EXPANDED_APPS, true)
+            currentConfig.musicEnabled -> applyMode(IslandMode.EXPANDED_MUSIC, true)
+        }
+    }
+
+    private fun showVolumeOsd(percent: Int) {
+        handler.removeCallbacks(hideVolumeRunnable)
+        handler.removeCallbacks(autoCollapseRunnable)
+        if (currentMode != IslandMode.VOLUME_OSD) {
+            applyMode(IslandMode.VOLUME_OSD, true)
+        }
+        volumeOsdPercent.text = "$percent%"
+        volumeOsdIcon.text = when {
+            percent == 0 -> "🔇"
+            percent < 40 -> "🔉"
+            else -> "🔊"
+        }
+        volumeOsdBarTrack.post {
+            val maxW = volumeOsdBarTrack.width.coerceAtLeast(1)
+            val lp = volumeOsdBarFill.layoutParams
+            lp.width = ((maxW * percent) / 100f).toInt().coerceIn(dp(4), maxW)
+            volumeOsdBarFill.layoutParams = lp
         }
     }
 
@@ -190,6 +336,31 @@ class DynamicIslandOverlayView(
         }
     }
 
+    fun updateCall(info: CallInfo) {
+        currentCall = info
+        bindCallViews()
+
+        if (!currentConfig.callAlertsEnabled) return
+
+        when (info.state) {
+            CallState.IDLE -> {
+                if (currentMode == IslandMode.COMPACT_CALL || currentMode == IslandMode.EXPANDED_CALL) {
+                    collapseToDefault()
+                }
+            }
+            CallState.RINGING -> {
+                if (currentMode != IslandMode.EXPANDED_CALL) {
+                    applyMode(IslandMode.EXPANDED_CALL, true)
+                }
+            }
+            CallState.ACTIVE -> {
+                if (currentMode == IslandMode.IDLE || currentMode == IslandMode.COMPACT_MUSIC || currentMode == IslandMode.COMPACT_TIMER) {
+                    applyMode(IslandMode.COMPACT_CALL, true)
+                }
+            }
+        }
+    }
+
     fun updateBattery(info: BatteryInfo) {
         currentBattery = info
         if (currentMode == IslandMode.EXPANDED_MUSIC) bindMusicViews()
@@ -205,13 +376,11 @@ class DynamicIslandOverlayView(
 
         when (currentMode) {
             IslandMode.IDLE, IslandMode.COMPACT_MUSIC -> {
-                if (info.isActive && info.isRunning) {
+                if (info.isActive && info.isRunning && currentCall.state == CallState.IDLE) {
                     applyMode(IslandMode.COMPACT_TIMER, true)
                 }
             }
-            IslandMode.COMPACT_TIMER -> {
-                if (!info.isActive) collapseToDefault()
-            }
+            IslandMode.COMPACT_TIMER -> if (!info.isActive) collapseToDefault()
             else -> Unit
         }
     }
@@ -227,7 +396,7 @@ class DynamicIslandOverlayView(
         alertSubtitle.text = alert.subtitle
 
         handler.removeCallbacks(autoCollapseRunnable)
-        if (!isExpandedMode(currentMode)) {
+        if (!isExpandedMode(currentMode) && currentCall.state == CallState.IDLE) {
             applyMode(IslandMode.ALERT_BANNER, true)
             val delayMs = currentConfig.autoCollapseSeconds.coerceIn(3, 12) * 1000L
             handler.postDelayed(autoCollapseRunnable, delayMs)
@@ -241,7 +410,9 @@ class DynamicIslandOverlayView(
 
     fun collapseToDefault() {
         handler.removeCallbacks(autoCollapseRunnable)
+        handler.removeCallbacks(hideVolumeRunnable)
         val next = when {
+            currentConfig.callAlertsEnabled && currentCall.state != CallState.IDLE -> IslandMode.COMPACT_CALL
             currentConfig.timerEnabled && currentTimer.isActive && currentTimer.isRunning -> IslandMode.COMPACT_TIMER
             currentConfig.musicEnabled && isMusicPlaying -> IslandMode.COMPACT_MUSIC
             else -> IslandMode.IDLE
@@ -255,7 +426,8 @@ class DynamicIslandOverlayView(
         return mode == IslandMode.EXPANDED_MUSIC ||
             mode == IslandMode.EXPANDED_CONTROLS ||
             mode == IslandMode.EXPANDED_APPS ||
-            mode == IslandMode.EXPANDED_TIMER
+            mode == IslandMode.EXPANDED_TIMER ||
+            mode == IslandMode.EXPANDED_CALL
     }
 
     private fun applyMode(mode: IslandMode, animate: Boolean) {
@@ -273,59 +445,82 @@ class DynamicIslandOverlayView(
                 targetRadius = dp(currentConfig.cornerRadiusDp).toFloat()
                 contentHost.addView(idleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             }
+            // Refined compact widths tuned for Poco C65 so status bar icons ("0.46 KB/s") NEVER overlap!
             IslandMode.COMPACT_MUSIC -> {
-                targetW = dp((currentConfig.widthDp + 64).coerceAtLeast(188))
-                targetH = dp(currentConfig.heightDp.coerceAtLeast(36))
+                targetW = dp(152)
+                targetH = dp(30)
                 targetRadius = targetH / 2f
                 contentHost.addView(compactMusicView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             }
             IslandMode.COMPACT_TIMER -> {
-                targetW = dp((currentConfig.widthDp + 74).coerceAtLeast(198))
-                targetH = dp(currentConfig.heightDp.coerceAtLeast(36))
+                targetW = dp(154)
+                targetH = dp(30)
                 targetRadius = targetH / 2f
                 compactTimerText.text = currentTimer.formatted()
                 contentHost.addView(compactTimerView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             }
+            IslandMode.COMPACT_CALL -> {
+                targetW = dp(164)
+                targetH = dp(30)
+                targetRadius = targetH / 2f
+                bindCallViews()
+                contentHost.addView(compactCallView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            }
+            IslandMode.VOLUME_OSD -> {
+                targetW = dp(180)
+                targetH = dp(30)
+                targetRadius = targetH / 2f
+                contentHost.addView(volumeOsdView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            }
             IslandMode.ALERT_BANNER -> {
-                targetW = dp(312)
-                targetH = dp(58)
+                targetW = dp(306)
+                targetH = dp(56)
                 targetRadius = dp(28).toFloat()
                 contentHost.addView(alertBannerView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             }
             IslandMode.EXPANDED_MUSIC -> {
-                targetW = dp(338)
-                targetH = dp(196)
-                targetRadius = dp(32).toFloat()
+                targetW = dp(336)
+                targetH = dp(194)
+                targetRadius = dp(30).toFloat()
                 showExpandedChild(musicExpandedView)
                 contentHost.addView(expandedRoot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
                 bindMusicViews()
                 refreshTabBar()
             }
             IslandMode.EXPANDED_CONTROLS -> {
-                targetW = dp(338)
-                targetH = dp(212)
-                targetRadius = dp(32).toFloat()
+                targetW = dp(336)
+                targetH = dp(210)
+                targetRadius = dp(30).toFloat()
                 updateControlTileStates()
                 showExpandedChild(controlsGrid)
                 contentHost.addView(expandedRoot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
                 refreshTabBar()
             }
             IslandMode.EXPANDED_APPS -> {
-                targetW = dp(338)
-                targetH = dp(212)
-                targetRadius = dp(32).toFloat()
+                targetW = dp(336)
+                targetH = dp(210)
+                targetRadius = dp(30).toFloat()
                 populateAppsGrid()
                 showExpandedChild(appsGrid)
                 contentHost.addView(expandedRoot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
                 refreshTabBar()
             }
             IslandMode.EXPANDED_TIMER -> {
-                targetW = dp(338)
-                targetH = dp(196)
-                targetRadius = dp(32).toFloat()
+                targetW = dp(336)
+                targetH = dp(194)
+                targetRadius = dp(30).toFloat()
                 timerBigText.text = if (currentTimer.isActive) currentTimer.formatted() else "05:00"
                 timerToggleBtn.text = if (currentTimer.isRunning) "Pause" else "Start"
                 showExpandedChild(timerExpandedView)
+                contentHost.addView(expandedRoot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+                refreshTabBar()
+            }
+            IslandMode.EXPANDED_CALL -> {
+                targetW = dp(336)
+                targetH = dp(164)
+                targetRadius = dp(30).toFloat()
+                bindCallViews()
+                showExpandedChild(callExpandedView)
                 contentHost.addView(expandedRoot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
                 refreshTabBar()
             }
@@ -333,6 +528,7 @@ class DynamicIslandOverlayView(
 
         compactWave.setAnimating(mode == IslandMode.COMPACT_MUSIC && isMusicPlaying && currentConfig.showMediaWave)
         musicWave.setAnimating(mode == IslandMode.EXPANDED_MUSIC && isMusicPlaying && currentConfig.showMediaWave)
+        compactCallWave.setAnimating(mode == IslandMode.COMPACT_CALL && currentCall.state == CallState.ACTIVE)
 
         animateToSize(targetW, targetH, targetRadius, animate)
     }
@@ -350,8 +546,8 @@ class DynamicIslandOverlayView(
             return
         }
 
-        val windowW = maxOf(currentW, targetW) + dp(12)
-        val windowH = maxOf(currentH, targetH) + dp(12)
+        val windowW = maxOf(currentW, targetW) + dp(10)
+        val windowH = maxOf(currentH, targetH) + dp(10)
         onRequestLayoutUpdate(windowW, windowH, expanded)
 
         val startW = currentW
@@ -359,12 +555,12 @@ class DynamicIslandOverlayView(
         val startR = pillBackground.cornerRadius
 
         widthAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 320L
-            interpolator = OvershootInterpolator(0.95f)
+            duration = 280L
+            interpolator = OvershootInterpolator(0.85f)
             addUpdateListener { anim ->
                 val f = anim.animatedValue as Float
                 currentW = (startW + (targetW - startW) * f).toInt().coerceAtLeast(dp(60))
-                currentH = (startH + (targetH - startH) * f).toInt().coerceAtLeast(dp(28))
+                currentH = (startH + (targetH - startH) * f).toInt().coerceAtLeast(dp(26))
                 val r = startR + (targetRadius - startR) * f.coerceIn(0f, 1f)
                 pillBackground.cornerRadius = r
                 val lp = layoutParams
@@ -393,61 +589,114 @@ class DynamicIslandOverlayView(
     private fun buildIdleView() {
         idleView.orientation = LinearLayout.HORIZONTAL
         idleView.gravity = Gravity.CENTER_VERTICAL
-        idleView.setPadding(dp(12), 0, dp(12), 0)
+        idleView.setPadding(dp(10), 0, dp(10), 0)
 
         val dot = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#1D263B"))
-                setStroke(dp(1), Color.parseColor("#354873"))
+                setColor(Color.parseColor("#182033"))
+                setStroke(dp(1), Color.parseColor("#2F4169"))
             }
         }
-        idleView.addView(dot, LinearLayout.LayoutParams(dp(9), dp(9)))
+        idleView.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)))
         idleView.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         val rightDot = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#2A2A35"))
+                setColor(Color.parseColor("#232530"))
             }
         }
-        idleView.addView(rightDot, LinearLayout.LayoutParams(dp(6), dp(6)))
+        idleView.addView(rightDot, LinearLayout.LayoutParams(dp(5), dp(5)))
     }
 
     private fun buildCompactMusicView() {
         compactMusicView.orientation = LinearLayout.HORIZONTAL
         compactMusicView.gravity = Gravity.CENTER_VERTICAL
-        compactMusicView.setPadding(dp(10), dp(4), dp(12), dp(4))
+        compactMusicView.setPadding(dp(7), dp(3), dp(9), dp(3))
 
         val icon = TextView(context).apply {
             text = "♪"
             setTextColor(Color.parseColor("#A78BFA"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#231D3A"))
             }
         }
-        compactMusicView.addView(icon, LinearLayout.LayoutParams(dp(22), dp(22)))
+        compactMusicView.addView(icon, LinearLayout.LayoutParams(dp(20), dp(20)))
         compactMusicView.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        compactMusicView.addView(compactWave, LinearLayout.LayoutParams(dp(26), dp(16)))
+        compactMusicView.addView(compactWave, LinearLayout.LayoutParams(dp(22), dp(14)))
     }
 
     private fun buildCompactTimerView() {
         compactTimerView.orientation = LinearLayout.HORIZONTAL
         compactTimerView.gravity = Gravity.CENTER_VERTICAL
-        compactTimerView.setPadding(dp(12), dp(4), dp(12), dp(4))
+        compactTimerView.setPadding(dp(10), dp(3), dp(10), dp(3))
 
         val icon = TextView(context).apply {
             text = "⏱"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
         }
         compactTimerText.setTextColor(Color.parseColor("#FBBF24"))
-        compactTimerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        compactTimerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
         compactTimerText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
         compactTimerView.addView(icon)
         compactTimerView.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         compactTimerView.addView(compactTimerText)
+    }
+
+    private fun buildCompactCallView() {
+        compactCallView.orientation = LinearLayout.HORIZONTAL
+        compactCallView.gravity = Gravity.CENTER_VERTICAL
+        compactCallView.setPadding(dp(9), dp(3), dp(9), dp(3))
+
+        compactCallDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor("#34D399"))
+        }
+        compactCallText.text = "00:00"
+        compactCallText.setTextColor(Color.parseColor("#34D399"))
+        compactCallText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        compactCallText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+
+        compactCallView.addView(compactCallDot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(6) })
+        compactCallView.addView(compactCallText)
+        compactCallView.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        compactCallView.addView(compactCallWave, LinearLayout.LayoutParams(dp(20), dp(14)))
+    }
+
+    private fun buildVolumeOsdView() {
+        volumeOsdView.orientation = LinearLayout.HORIZONTAL
+        volumeOsdView.gravity = Gravity.CENTER_VERTICAL
+        volumeOsdView.setPadding(dp(10), 0, dp(10), 0)
+
+        volumeOsdIcon.text = "🔊"
+        volumeOsdIcon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+
+        volumeOsdBarTrack.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(4).toFloat()
+            setColor(Color.parseColor("#2A2D3A"))
+        }
+        volumeOsdBarFill.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(4).toFloat()
+            setColor(Color.parseColor("#4F8CFF"))
+        }
+        volumeOsdBarTrack.addView(volumeOsdBarFill, LayoutParams(dp(40), LayoutParams.MATCH_PARENT))
+
+        volumeOsdPercent.text = "50%"
+        volumeOsdPercent.setTextColor(Color.WHITE)
+        volumeOsdPercent.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        volumeOsdPercent.setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+
+        volumeOsdView.addView(volumeOsdIcon)
+        volumeOsdView.addView(volumeOsdBarTrack, LinearLayout.LayoutParams(0, dp(6), 1f).apply {
+            marginStart = dp(8)
+            marginEnd = dp(8)
+        })
+        volumeOsdView.addView(volumeOsdPercent)
     }
 
     private fun buildAlertBannerView() {
@@ -457,9 +706,7 @@ class DynamicIslandOverlayView(
 
         alertBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
         alertBadge.gravity = Gravity.CENTER
-        alertBannerView.addView(alertBadge, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
-            marginEnd = dp(10)
-        })
+        alertBannerView.addView(alertBadge, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(10) })
 
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         alertTitle.setTextColor(Color.WHITE)
@@ -480,6 +727,7 @@ class DynamicIslandOverlayView(
 
     private val musicExpandedView by lazy { buildExpandedMusicView() }
     private val timerExpandedView by lazy { buildExpandedTimerView() }
+    private val callExpandedView by lazy { buildExpandedCallView() }
 
     private fun buildExpandedRoot() {
         expandedRoot.orientation = LinearLayout.VERTICAL
@@ -526,21 +774,20 @@ class DynamicIslandOverlayView(
                 cornerRadius = dp(12).toFloat()
             }
         }
-        topRow.addView(artBox, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(12) })
+        topRow.addView(artBox, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
 
         val metaCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         musicStatusTitle.setTextColor(Color.WHITE)
-        musicStatusTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+        musicStatusTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         musicStatusTitle.setTypeface(null, Typeface.BOLD)
         musicStatusSubtitle.setTextColor(Color.parseColor("#A5A7B8"))
         musicStatusSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
         metaCol.addView(musicStatusTitle)
         metaCol.addView(musicStatusSubtitle)
         topRow.addView(metaCol, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        topRow.addView(musicWave, LinearLayout.LayoutParams(dp(26), dp(20)))
+        topRow.addView(musicWave, LinearLayout.LayoutParams(dp(24), dp(18)))
         root.addView(topRow)
 
-        // Volume slider row
         val volRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -572,7 +819,6 @@ class DynamicIslandOverlayView(
         volRow.addView(musicVolumeLabel)
         root.addView(volRow)
 
-        // Media transport buttons
         val controlsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -606,6 +852,117 @@ class DynamicIslandOverlayView(
         return root
     }
 
+    private fun buildExpandedCallView(): LinearLayout {
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(4), 0, 0)
+        }
+
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val badge = TextView(context).apply {
+            text = "📞"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#18362B"))
+            }
+        }
+        val meta = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        callExpTitle.text = "Incoming Call"
+        callExpTitle.setTextColor(Color.WHITE)
+        callExpTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        callExpTitle.setTypeface(null, Typeface.BOLD)
+        callExpSubtitle.text = "00:00"
+        callExpSubtitle.setTextColor(Color.parseColor("#34D399"))
+        callExpSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        callExpSubtitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+        meta.addView(callExpTitle)
+        meta.addView(callExpSubtitle)
+
+        header.addView(badge, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
+        header.addView(meta, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, 0)
+        }
+        callMuteBtn.apply {
+            text = "Mute"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(17).toFloat()
+                setColor(Color.parseColor("#1E202B"))
+            }
+            setOnClickListener {
+                performHaptic()
+                val muted = QuickControlActions.toggleMicrophoneMute(context)
+                currentCall = currentCall.copy(isMuted = muted)
+                bindCallViews()
+            }
+        }
+        callSpeakerBtn.apply {
+            text = "Speaker"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(17).toFloat()
+                setColor(Color.parseColor("#1E202B"))
+            }
+            setOnClickListener {
+                performHaptic()
+                val spk = QuickControlActions.toggleSpeakerphone(context)
+                currentCall = currentCall.copy(isSpeaker = spk)
+                bindCallViews()
+            }
+        }
+        val openDialerBtn = makeSmallPill("Phone", "#34D399", "#081C15") {
+            performHaptic()
+            QuickControlActions.openDialer(context)
+            collapseToDefault()
+        }
+
+        row.addView(callMuteBtn, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(6) })
+        row.addView(callSpeakerBtn, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(6) })
+        row.addView(openDialerBtn, LinearLayout.LayoutParams(0, dp(36), 1f))
+        root.addView(row, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        return root
+    }
+
+    private fun bindCallViews() {
+        compactCallText.text = if (currentCall.state == CallState.RINGING) "Ring" else currentCall.formattedDuration()
+        callExpTitle.text = when {
+            currentCall.state == CallState.RINGING -> "Incoming Call"
+            currentCall.isVoip -> "Voice / Video Call"
+            else -> "Active Call"
+        }
+        callExpSubtitle.text = if (currentCall.state == CallState.RINGING) "Ringing..." else currentCall.formattedDuration()
+
+        val muteBg = callMuteBtn.background as? GradientDrawable
+        muteBg?.setColor(if (currentCall.isMuted) Color.parseColor("#F87171") else Color.parseColor("#1E202B"))
+        callMuteBtn.setTextColor(if (currentCall.isMuted) Color.BLACK else Color.WHITE)
+        callMuteBtn.text = if (currentCall.isMuted) "Muted" else "Mute"
+
+        val spkBg = callSpeakerBtn.background as? GradientDrawable
+        spkBg?.setColor(if (currentCall.isSpeaker) Color.parseColor("#4F8CFF") else Color.parseColor("#1E202B"))
+        callSpeakerBtn.setTextColor(if (currentCall.isSpeaker) Color.BLACK else Color.WHITE)
+        callSpeakerBtn.text = if (currentCall.isSpeaker) "Speaker On" else "Speaker"
+    }
+
     private fun buildExpandedTimerView(): LinearLayout {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -619,7 +976,6 @@ class DynamicIslandOverlayView(
         timerBigText.gravity = Gravity.CENTER
         root.addView(timerBigText)
 
-        // Preset pills
         val presetsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -637,7 +993,6 @@ class DynamicIslandOverlayView(
         }
         root.addView(presetsRow)
 
-        // Action row
         val actionsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -827,6 +1182,12 @@ class DynamicIslandOverlayView(
 
     private fun refreshTabBar() {
         expandedTabBar.removeAllViews()
+        if (currentCall.state != CallState.IDLE && currentConfig.callAlertsEnabled) {
+            expandedTabBar.addView(makeTabChip("Call", currentMode == IslandMode.EXPANDED_CALL) {
+                performHaptic()
+                applyMode(IslandMode.EXPANDED_CALL, true)
+            })
+        }
         if (currentConfig.musicEnabled) {
             expandedTabBar.addView(makeTabChip("Music", currentMode == IslandMode.EXPANDED_MUSIC) {
                 performHaptic()
@@ -860,7 +1221,7 @@ class DynamicIslandOverlayView(
     private fun bindMusicViews() {
         musicStatusTitle.text = if (isMusicPlaying) "Now Playing" else "Music Control"
         val batSuffix = " · ${currentBattery.percent}%"
-        musicStatusSubtitle.text = (if (isMusicPlaying) "Tap here to open player" else "Tap Play or open player") + batSuffix
+        musicStatusSubtitle.text = (if (isMusicPlaying) "Tap here to open player" else "Swipe pill left/right for volume") + batSuffix
         musicPlayBtn.text = if (isMusicPlaying) "❚❚" else "▶"
 
         if (!userSeekingVolume) {
@@ -907,10 +1268,10 @@ class DynamicIslandOverlayView(
         return TextView(context).apply {
             text = label
             setTextColor(if (selected) Color.BLACK else Color.parseColor("#B5B8C8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setPadding(dp(9), dp(5), dp(9), dp(5))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(14).toFloat()
@@ -920,8 +1281,8 @@ class DynamicIslandOverlayView(
                 LayoutParams.WRAP_CONTENT,
                 LayoutParams.WRAP_CONTENT
             ).apply {
-                marginStart = dp(3)
-                marginEnd = dp(3)
+                marginStart = dp(2)
+                marginEnd = dp(2)
             }
             setOnClickListener { onClick() }
         }
@@ -949,10 +1310,10 @@ class DynamicIslandOverlayView(
                 context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE))
+                vibrator?.vibrate(VibrationEffect.createOneShot(16L, VibrationEffect.DEFAULT_AMPLITUDE))
             } else {
                 @Suppress("DEPRECATION")
-                vibrator?.vibrate(18L)
+                vibrator?.vibrate(16L)
             }
         } catch (_: Exception) {
         }
@@ -967,13 +1328,22 @@ class DynamicIslandOverlayView(
     }
 }
 
-class EqualizerWaveView(context: Context) : View(context) {
-    private val barColors = intArrayOf(
-        Color.parseColor("#A78BFA"),
-        Color.parseColor("#4F8CFF"),
-        Color.parseColor("#34D399"),
-        Color.parseColor("#F472B6")
-    )
+class EqualizerWaveView(context: Context, greenCallPalette: Boolean = false) : View(context) {
+    private val barColors = if (greenCallPalette) {
+        intArrayOf(
+            Color.parseColor("#34D399"),
+            Color.parseColor("#10B981"),
+            Color.parseColor("#6EE7B7"),
+            Color.parseColor("#34D399")
+        )
+    } else {
+        intArrayOf(
+            Color.parseColor("#A78BFA"),
+            Color.parseColor("#4F8CFF"),
+            Color.parseColor("#34D399"),
+            Color.parseColor("#F472B6")
+        )
+    }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private var animating = false
     private var phase = 0f

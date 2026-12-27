@@ -152,10 +152,9 @@ fun SetupScreen(
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = "• NO Notification Listener (passes Play Protect direct install)\n" +
-                        "• NO AccessibilityService\n" +
-                        "• NO SMS or Call Log permissions\n" +
-                        "• NO INTERNET permission — 100% offline & private\n" +
-                        "• NO QUERY_ALL_PACKAGES permission\n" +
+                        "• Note: Reading WhatsApp/Instagram message text requires NotificationListenerService, which Google Play Protect in India blocks for Chrome-sideloaded APKs.\n" +
+                        "• Call Island (Phone/WhatsApp/IG calls) works via AudioManager with zero blocked permissions!\n" +
+                        "• NO AccessibilityService, SMS, Call Log, or INTERNET permission\n" +
                         "• Zero ads, trackers, or analytics",
                     color = TextSecondary,
                     fontSize = 12.5.sp,

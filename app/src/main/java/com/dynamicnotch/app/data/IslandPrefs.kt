@@ -22,6 +22,7 @@ object IslandPrefs {
     private const val KEY_AUTO_COLLAPSE = "auto_collapse_sec"
     private const val KEY_SHOW_WAVE = "show_media_wave"
     private const val KEY_MUSIC_ENABLED = "music_enabled"
+    private const val KEY_CALL_ENABLED = "call_alerts_enabled"
     private const val KEY_CHARGING_ENABLED = "charging_alerts_enabled"
     private const val KEY_HEADSET_ENABLED = "headset_alerts_enabled"
     private const val KEY_TIMER_ENABLED = "timer_enabled"
@@ -47,17 +48,18 @@ object IslandPrefs {
         return IslandConfig(
             enabled = prefs.getBoolean(KEY_ENABLED, false),
             startOnBoot = prefs.getBoolean(KEY_START_ON_BOOT, true),
-            widthDp = prefs.getInt(KEY_WIDTH, 128),
-            heightDp = prefs.getInt(KEY_HEIGHT, 34),
+            widthDp = prefs.getInt(KEY_WIDTH, 104),
+            heightDp = prefs.getInt(KEY_HEIGHT, 28),
             offsetXDp = prefs.getInt(KEY_OFFSET_X, 0),
-            offsetYDp = prefs.getInt(KEY_OFFSET_Y, 4),
-            cornerRadiusDp = prefs.getInt(KEY_CORNER_RADIUS, 24),
+            offsetYDp = prefs.getInt(KEY_OFFSET_Y, 3),
+            cornerRadiusDp = prefs.getInt(KEY_CORNER_RADIUS, 20),
             borderGlowEnabled = prefs.getBoolean(KEY_BORDER_GLOW, true),
             hideInLandscape = prefs.getBoolean(KEY_HIDE_LANDSCAPE, true),
             hapticFeedback = prefs.getBoolean(KEY_HAPTIC, true),
             autoCollapseSeconds = prefs.getInt(KEY_AUTO_COLLAPSE, 4),
             showMediaWave = prefs.getBoolean(KEY_SHOW_WAVE, true),
             musicEnabled = prefs.getBoolean(KEY_MUSIC_ENABLED, true),
+            callAlertsEnabled = prefs.getBoolean(KEY_CALL_ENABLED, true),
             chargingAlertsEnabled = prefs.getBoolean(KEY_CHARGING_ENABLED, true),
             headsetAlertsEnabled = prefs.getBoolean(KEY_HEADSET_ENABLED, true),
             timerEnabled = prefs.getBoolean(KEY_TIMER_ENABLED, true),
@@ -87,6 +89,7 @@ object IslandPrefs {
                 .putInt(KEY_AUTO_COLLAPSE, updated.autoCollapseSeconds)
                 .putBoolean(KEY_SHOW_WAVE, updated.showMediaWave)
                 .putBoolean(KEY_MUSIC_ENABLED, updated.musicEnabled)
+                .putBoolean(KEY_CALL_ENABLED, updated.callAlertsEnabled)
                 .putBoolean(KEY_CHARGING_ENABLED, updated.chargingAlertsEnabled)
                 .putBoolean(KEY_HEADSET_ENABLED, updated.headsetAlertsEnabled)
                 .putBoolean(KEY_TIMER_ENABLED, updated.timerEnabled)

@@ -96,7 +96,7 @@ fun HomeScreen(
         ) {
             Column {
                 Text("Dynamic Island", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                Text("v2.0 · Poco C65 · Direct Install Edition", color = TextSecondary, fontSize = 13.sp)
+                Text("v3.0 · Poco C65 · Gestures & Call Pill", color = TextSecondary, fontSize = 13.sp)
             }
             StatusChip(
                 text = if (serviceRunning && config.enabled) "Active" else "Off",

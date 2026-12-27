@@ -14,6 +14,9 @@
     <!-- Subtle haptic feedback when interacting with the island -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Normal permission: enables Speakerphone & Mic Mute toggles during calls -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
     <!-- Optional: restart island after device reboot if user enables it -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

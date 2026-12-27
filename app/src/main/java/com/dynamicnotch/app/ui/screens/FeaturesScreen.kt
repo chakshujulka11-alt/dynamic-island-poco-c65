@@ -87,11 +87,19 @@ fun FeaturesScreen(
         GlassCard {
             SwitchSettingRow(
                 title = "Music Control",
-                subtitle = "Live playback wave, Play/Pause/Skip & volume bar",
+                subtitle = "Double-tap pill to Play/Pause · Swipe L/R for volume",
                 checked = config.musicEnabled,
                 onCheckedChange = { c -> onUpdateConfig { it.copy(musicEnabled = c) } },
                 icon = Icons.Rounded.MusicNote,
                 iconTint = AccentPurple
+            )
+            SwitchSettingRow(
+                title = "Call Dynamic Island",
+                subtitle = "Phone, WhatsApp & Instagram calls with timer, Mute & Speaker",
+                checked = config.callAlertsEnabled,
+                onCheckedChange = { c -> onUpdateConfig { it.copy(callAlertsEnabled = c) } },
+                icon = Icons.Rounded.Headphones,
+                iconTint = AccentGreen
             )
             SwitchSettingRow(
                 title = "Charging & Low Battery",

@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -29,6 +30,8 @@ import com.dynamicnotch.app.MainActivity
 import com.dynamicnotch.app.R
 import com.dynamicnotch.app.data.AlertType
 import com.dynamicnotch.app.data.BatteryInfo
+import com.dynamicnotch.app.data.CallInfo
+import com.dynamicnotch.app.data.CallState
 import com.dynamicnotch.app.data.IslandAlert
 import com.dynamicnotch.app.data.IslandConfig
 import com.dynamicnotch.app.data.IslandEventBus
@@ -151,14 +154,69 @@ class IslandOverlayService : Service() {
         }
     }
 
+    private var callStartedAtMs: Long = 0L
+    private var lastCallState: CallState = CallState.IDLE
+
     private val audioPollRunnable = object : Runnable {
         override fun run() {
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (pm?.isInteractive != false) {
                 val active = QuickControlActions.isMusicActive(this@IslandOverlayService)
                 IslandEventBus.setMusicActive(active)
+
+                val cfg = IslandPrefs.config.value
+                if (cfg.callAlertsEnabled) {
+                    val mode = QuickControlActions.getAudioMode(this@IslandOverlayService)
+                    val newState = when (mode) {
+                        AudioManager.MODE_RINGTONE -> CallState.RINGING
+                        AudioManager.MODE_IN_CALL,
+                        AudioManager.MODE_IN_COMMUNICATION -> CallState.ACTIVE
+                        else -> CallState.IDLE
+                    }
+                    val isVoip = mode == AudioManager.MODE_IN_COMMUNICATION
+
+                    when (newState) {
+                        CallState.IDLE -> {
+                            callStartedAtMs = 0L
+                            if (lastCallState != CallState.IDLE) {
+                                IslandEventBus.updateCall(CallInfo(state = CallState.IDLE))
+                            }
+                        }
+                        CallState.RINGING -> {
+                            callStartedAtMs = 0L
+                            IslandEventBus.updateCall(
+                                CallInfo(
+                                    state = CallState.RINGING,
+                                    isMuted = QuickControlActions.isMicrophoneMuted(this@IslandOverlayService),
+                                    isSpeaker = QuickControlActions.isSpeakerphoneOn(this@IslandOverlayService),
+                                    isVoip = false
+                                )
+                            )
+                        }
+                        CallState.ACTIVE -> {
+                            if (lastCallState != CallState.ACTIVE || callStartedAtMs == 0L) {
+                                callStartedAtMs = System.currentTimeMillis()
+                            }
+                            val elapsed = ((System.currentTimeMillis() - callStartedAtMs) / 1000L).toInt().coerceAtLeast(0)
+                            IslandEventBus.updateCall(
+                                CallInfo(
+                                    state = CallState.ACTIVE,
+                                    elapsedSeconds = elapsed,
+                                    isMuted = QuickControlActions.isMicrophoneMuted(this@IslandOverlayService),
+                                    isSpeaker = QuickControlActions.isSpeakerphoneOn(this@IslandOverlayService),
+                                    isVoip = isVoip
+                                )
+                            )
+                        }
+                    }
+                    lastCallState = newState
+                } else if (lastCallState != CallState.IDLE) {
+                    lastCallState = CallState.IDLE
+                    callStartedAtMs = 0L
+                    IslandEventBus.updateCall(CallInfo(state = CallState.IDLE))
+                }
             }
-            handler.postDelayed(this, 1200L)
+            handler.postDelayed(this, 800L)
         }
     }
 
@@ -290,7 +348,6 @@ class IslandOverlayService : Service() {
 
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
 
         val params = WindowManager.LayoutParams(
@@ -336,6 +393,11 @@ class IslandOverlayService : Service() {
         scope.launch {
             IslandEventBus.isMusicActive.collect { active ->
                 overlayView?.updateMusicActive(active)
+            }
+        }
+        scope.launch {
+            IslandEventBus.callInfo.collect { call ->
+                overlayView?.updateCall(call)
             }
         }
         scope.launch {

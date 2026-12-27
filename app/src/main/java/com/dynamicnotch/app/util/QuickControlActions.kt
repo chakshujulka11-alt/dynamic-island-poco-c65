@@ -65,6 +65,50 @@ object QuickControlActions {
         }
     }
 
+    fun getAudioMode(context: Context): Int {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return AudioManager.MODE_NORMAL
+        return am.mode
+    }
+
+    fun isSpeakerphoneOn(context: Context): Boolean {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        @Suppress("DEPRECATION")
+        return am.isSpeakerphoneOn
+    }
+
+    fun toggleSpeakerphone(context: Context): Boolean {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return try {
+            @Suppress("DEPRECATION")
+            val next = !am.isSpeakerphoneOn
+            @Suppress("DEPRECATION")
+            am.isSpeakerphoneOn = next
+            next
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isMicrophoneMuted(context: Context): Boolean {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return am.isMicrophoneMute
+    }
+
+    fun toggleMicrophoneMute(context: Context): Boolean {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return try {
+            val next = !am.isMicrophoneMute
+            am.isMicrophoneMute = next
+            next
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun openDialer(context: Context) {
+        openIntentSafe(context, Intent(Intent.ACTION_DIAL))
+    }
+
     fun toggleFlashlight(context: Context) {
         try {
             val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return

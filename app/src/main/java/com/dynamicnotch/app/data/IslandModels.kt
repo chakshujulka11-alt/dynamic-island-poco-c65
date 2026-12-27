@@ -6,11 +6,14 @@ enum class IslandMode {
     IDLE,
     COMPACT_MUSIC,
     COMPACT_TIMER,
+    COMPACT_CALL,
+    VOLUME_OSD,
     ALERT_BANNER,
     EXPANDED_MUSIC,
     EXPANDED_CONTROLS,
     EXPANDED_APPS,
-    EXPANDED_TIMER
+    EXPANDED_TIMER,
+    EXPANDED_CALL
 }
 
 enum class QuickControlId(val label: String) {
@@ -29,7 +32,28 @@ enum class AlertType {
     BATTERY_LOW,
     HEADSET,
     TIMER_DONE,
+    CALL_RINGING,
     CUSTOM
+}
+
+enum class CallState {
+    IDLE,
+    RINGING,
+    ACTIVE
+}
+
+data class CallInfo(
+    val state: CallState = CallState.IDLE,
+    val elapsedSeconds: Int = 0,
+    val isMuted: Boolean = false,
+    val isSpeaker: Boolean = false,
+    val isVoip: Boolean = false
+) {
+    fun formattedDuration(): String {
+        val m = (elapsedSeconds / 60).coerceAtLeast(0)
+        val s = (elapsedSeconds % 60).coerceAtLeast(0)
+        return "%02d:%02d".format(m, s)
+    }
 }
 
 data class IslandAlert(
@@ -74,14 +98,15 @@ data class IslandConfig(
     val enabled: Boolean = false,
     val startOnBoot: Boolean = true,
 
-    // Poco C65 (waterdrop notch, 720x1600 HD+) tuned defaults
-    val widthDp: Int = 128,
-    val heightDp: Int = 34,
+    // Poco C65 (720x1600, teardrop notch) refined compact defaults
+    // Keeps clear space away from MIUI network speed ("0.46 KB/s") & status icons
+    val widthDp: Int = 104,
+    val heightDp: Int = 28,
     val offsetXDp: Int = 0,
-    val offsetYDp: Int = 4,
-    val cornerRadiusDp: Int = 24,
+    val offsetYDp: Int = 3,
+    val cornerRadiusDp: Int = 20,
     val borderGlowEnabled: Boolean = true,
-    val borderGlowColor: Int = 0xFF2D2D36.toInt(),
+    val borderGlowColor: Int = 0xFF232530.toInt(),
 
     // Behavior
     val hideInLandscape: Boolean = true,
@@ -89,8 +114,9 @@ data class IslandConfig(
     val autoCollapseSeconds: Int = 4,
     val showMediaWave: Boolean = true,
 
-    // Feature toggles (all 100% Play-Protect-safe, no restricted permissions!)
+    // Feature toggles (all Play-Protect-safe, zero blocked permissions)
     val musicEnabled: Boolean = true,
+    val callAlertsEnabled: Boolean = true,
     val chargingAlertsEnabled: Boolean = true,
     val headsetAlertsEnabled: Boolean = true,
     val timerEnabled: Boolean = true,
@@ -118,11 +144,11 @@ data class IslandConfig(
 ) {
     companion object {
         fun pocoC65Preset(current: IslandConfig): IslandConfig = current.copy(
-            widthDp = 128,
-            heightDp = 34,
+            widthDp = 104,
+            heightDp = 28,
             offsetXDp = 0,
-            offsetYDp = 4,
-            cornerRadiusDp = 24
+            offsetYDp = 3,
+            cornerRadiusDp = 20
         )
     }
 }
