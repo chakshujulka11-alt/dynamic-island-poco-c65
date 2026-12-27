@@ -3,7 +3,6 @@ package com.dynamicnotch.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,16 +19,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +57,7 @@ import com.dynamicnotch.app.ui.theme.AccentBlue
 import com.dynamicnotch.app.ui.theme.AccentGreen
 import com.dynamicnotch.app.ui.theme.AccentPink
 import com.dynamicnotch.app.ui.theme.AccentPurple
+import com.dynamicnotch.app.ui.theme.BorderSubtle
 import com.dynamicnotch.app.ui.theme.SurfaceCard
 import com.dynamicnotch.app.ui.theme.SurfaceCardElevated
 import com.dynamicnotch.app.ui.theme.TextPrimary
@@ -69,7 +70,7 @@ fun FeaturesScreen(
     onUpdateConfig: ((IslandConfig) -> IslandConfig) -> Unit
 ) {
     val context = LocalContext.current
-    var showAppPicker by remember { mutableStateOf(false) }
+    var pickerMode by remember { mutableStateOf<String?>(null) } // "quick" or "music"
     var installedApps by remember { mutableStateOf<List<QuickAppInfo>>(emptyList()) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -80,34 +81,41 @@ fun FeaturesScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Features",
-            color = TextPrimary,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Text(
-            text = "Choose what lives inside your Dynamic Island.",
-            color = TextSecondary,
-            fontSize = 13.sp
-        )
+        Text("Features", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Everything inside your Dynamic Island — zero blocked permissions.", color = TextSecondary, fontSize = 13.sp)
 
         GlassCard {
             SwitchSettingRow(
                 title = "Music Control",
-                subtitle = "Spotify, YouTube Music, Apple Music & local players",
+                subtitle = "Live playback wave, Play/Pause/Skip & volume bar",
                 checked = config.musicEnabled,
                 onCheckedChange = { c -> onUpdateConfig { it.copy(musicEnabled = c) } },
                 icon = Icons.Rounded.MusicNote,
                 iconTint = AccentPurple
             )
             SwitchSettingRow(
-                title = "Smart Notifications",
-                subtitle = "Pop-up pill previews with Open & Dismiss actions",
-                checked = config.notificationsEnabled,
-                onCheckedChange = { c -> onUpdateConfig { it.copy(notificationsEnabled = c) } },
-                icon = Icons.Rounded.NotificationsActive,
+                title = "Charging & Low Battery",
+                subtitle = "Dynamic popup when charger plugs in/out or ≤20%",
+                checked = config.chargingAlertsEnabled,
+                onCheckedChange = { c -> onUpdateConfig { it.copy(chargingAlertsEnabled = c) } },
+                icon = Icons.Rounded.BatteryChargingFull,
+                iconTint = AccentGreen
+            )
+            SwitchSettingRow(
+                title = "Headset Alerts",
+                subtitle = "Popup when wired earphones connect or disconnect",
+                checked = config.headsetAlertsEnabled,
+                onCheckedChange = { c -> onUpdateConfig { it.copy(headsetAlertsEnabled = c) } },
+                icon = Icons.Rounded.Headphones,
                 iconTint = AccentBlue
+            )
+            SwitchSettingRow(
+                title = "Live Focus Timer",
+                subtitle = "Countdown pill with 1m/5m/15m/25m presets",
+                checked = config.timerEnabled,
+                onCheckedChange = { c -> onUpdateConfig { it.copy(timerEnabled = c) } },
+                icon = Icons.Rounded.Timer,
+                iconTint = AccentAmber
             )
             SwitchSettingRow(
                 title = "Quick Controls",
@@ -135,6 +143,32 @@ fun FeaturesScreen(
             )
         }
 
+        SectionHeader("Favorite Music App", "Tap the header in Music tab to open this app.")
+        GlassCard {
+            val fav = config.favoriteMusicPackage
+            Text(
+                text = if (fav.isBlank()) "Default music player" else fav,
+                color = if (fav.isBlank()) TextSecondary else AccentPurple,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    installedApps = QuickControlActions.getLaunchableApps(context)
+                    searchQuery = ""
+                    pickerMode = "music"
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+            ) {
+                Icon(Icons.Rounded.MusicNote, null, tint = AccentPurple)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Select Music Player", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
         SectionHeader("Quick Apps Drawer", "Select up to 6 favorite apps to launch from the island.")
         GlassCard {
             val count = config.quickAppPackages.size
@@ -149,7 +183,7 @@ fun FeaturesScreen(
                 onClick = {
                     installedApps = QuickControlActions.getLaunchableApps(context)
                     searchQuery = ""
-                    showAppPicker = true
+                    pickerMode = "quick"
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -161,28 +195,23 @@ fun FeaturesScreen(
             }
         }
 
-        SectionHeader("Quick Control Tiles", "Built with compliant Android Settings Panels & Torch API.")
-        GlassCard {
-            Text(
-                text = "Tap the island and switch to the Controls tab anytime for:\n• Torch (Flashlight)\n• Sound / Vibrate toggle\n• Internet & Wi-Fi panel\n• Bluetooth settings\n• Volume panel\n• Quick Camera",
-                color = TextSecondary,
-                fontSize = 13.sp,
-                lineHeight = 20.sp
-            )
-        }
-
         Spacer(modifier = Modifier.height(12.dp))
     }
 
-    if (showAppPicker) {
+    if (pickerMode != null) {
+        val isMusic = pickerMode == "music"
         val filtered = installedApps.filter {
             searchQuery.isBlank() || it.label.contains(searchQuery, ignoreCase = true)
         }
         AlertDialog(
-            onDismissRequest = { showAppPicker = false },
+            onDismissRequest = { pickerMode = null },
             containerColor = SurfaceCard,
             title = {
-                Text("Select Quick Apps (max 6)", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isMusic) "Choose Music Player" else "Select Quick Apps (max 6)",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
             },
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -195,27 +224,31 @@ fun FeaturesScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 320.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         items(filtered, key = { it.packageName }) { app ->
-                            val selected = config.quickAppPackages.contains(app.packageName)
+                            val selected = if (isMusic) {
+                                config.favoriteMusicPackage == app.packageName
+                            } else {
+                                config.quickAppPackages.contains(app.packageName)
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (selected) AccentBlue.copy(alpha = 0.16f) else SurfaceCardElevated)
                                     .clickable {
-                                        onUpdateConfig { cfg ->
-                                            val current = cfg.quickAppPackages.toMutableList()
-                                            if (selected) {
-                                                current.remove(app.packageName)
-                                            } else if (current.size < 6) {
-                                                current.add(app.packageName)
+                                        if (isMusic) {
+                                            onUpdateConfig { it.copy(favoriteMusicPackage = app.packageName) }
+                                            pickerMode = null
+                                        } else {
+                                            onUpdateConfig { cfg ->
+                                                val current = cfg.quickAppPackages.toMutableList()
+                                                if (selected) current.remove(app.packageName)
+                                                else if (current.size < 6) current.add(app.packageName)
+                                                cfg.copy(quickAppPackages = current)
                                             }
-                                            cfg.copy(quickAppPackages = current)
                                         }
                                     }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -236,7 +269,7 @@ fun FeaturesScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAppPicker = false }) {
+                TextButton(onClick = { pickerMode = null }) {
                     Text("Done", color = AccentBlue, fontWeight = FontWeight.Bold)
                 }
             }

@@ -23,12 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,10 +52,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dynamicnotch.app.data.BatteryInfo
 import com.dynamicnotch.app.data.IslandConfig
 import com.dynamicnotch.app.ui.components.GlassCard
 import com.dynamicnotch.app.ui.components.SectionHeader
 import com.dynamicnotch.app.ui.components.StatusChip
+import com.dynamicnotch.app.ui.theme.AccentAmber
 import com.dynamicnotch.app.ui.theme.AccentBlue
 import com.dynamicnotch.app.ui.theme.AccentGreen
 import com.dynamicnotch.app.ui.theme.AccentPink
@@ -66,15 +70,17 @@ import com.dynamicnotch.app.ui.theme.TextSecondary
 @Composable
 fun HomeScreen(
     config: IslandConfig,
+    battery: BatteryInfo,
     hasOverlay: Boolean,
-    hasNotifAccess: Boolean,
     serviceRunning: Boolean,
     onToggleEnabled: (Boolean) -> Unit,
-    onTestNotification: () -> Unit,
+    onTestChargingAlert: () -> Unit,
+    onStartQuickTimer: () -> Unit,
+    onTestHeadsetAlert: () -> Unit,
     onApplyPocoPreset: () -> Unit,
     onGoToSetup: () -> Unit
 ) {
-    var previewMode by remember { mutableIntStateOf(1) } // 0=Idle, 1=Music, 2=Notif
+    var previewMode by remember { mutableIntStateOf(1) } // 0=Idle, 1=Music, 2=Charging
 
     Column(
         modifier = Modifier
@@ -83,24 +89,14 @@ fun HomeScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(
-                    text = "Dynamic Island",
-                    color = TextPrimary,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "Tuned for Poco C65 · MIUI / HyperOS",
-                    color = TextSecondary,
-                    fontSize = 13.sp
-                )
+                Text("Dynamic Island", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                Text("v2.0 · Poco C65 · Direct Install Edition", color = TextSecondary, fontSize = 13.sp)
             }
             StatusChip(
                 text = if (serviceRunning && config.enabled) "Active" else "Off",
@@ -113,23 +109,14 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(26.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFF141826), Color(0xFF0E1017))
-                    )
-                )
+                .background(Brush.verticalGradient(listOf(Color(0xFF141826), Color(0xFF0E1017))))
                 .border(1.dp, BorderSubtle, RoundedCornerShape(26.dp))
                 .padding(18.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Tap the island to preview states",
-                    color = TextSecondary,
-                    fontSize = 11.5.sp
-                )
+                Text("Tap the island to preview states", color = TextSecondary, fontSize = 11.5.sp)
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Preview Pill
                 Box(
                     modifier = Modifier
                         .animateContentSize(
@@ -177,33 +164,20 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .size(40.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                Brush.linearGradient(listOf(AccentPurple, AccentBlue))
-                                            ),
+                                            .background(Brush.linearGradient(listOf(AccentPurple, AccentBlue))),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            Icons.Rounded.MusicNote,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(22.dp)
-                                        )
+                                        Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(22.dp))
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Starlight Pulse", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                                        Text("Now Playing · Preview", color = TextSecondary, fontSize = 11.sp)
+                                        Text("Now Playing", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                        Text("Media keys + volume · ${battery.percent}%", color = TextSecondary, fontSize = 11.sp)
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                                         listOf(10, 16, 8, 13).forEachIndexed { idx, h ->
                                             val c = listOf(AccentPurple, AccentBlue, AccentGreen, AccentPink)[idx]
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(3.dp)
-                                                    .height(h.dp)
-                                                    .clip(CircleShape)
-                                                    .background(c)
-                                            )
+                                            Box(modifier = Modifier.width(3.dp).height(h.dp).clip(CircleShape).background(c))
                                         }
                                     }
                                 }
@@ -216,10 +190,7 @@ fun HomeScreen(
                                     Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(22.dp))
                                     Spacer(modifier = Modifier.width(20.dp))
                                     Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White),
+                                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(22.dp))
@@ -230,23 +201,17 @@ fun HomeScreen(
                             }
                         }
                         else -> {
-                            Row(
-                                modifier = Modifier.width(260.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Row(modifier = Modifier.width(250.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(AccentBlue.copy(alpha = 0.25f)),
+                                    modifier = Modifier.size(34.dp).clip(CircleShape).background(AccentGreen.copy(alpha = 0.22f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Rounded.NotificationsActive, null, tint = AccentBlue, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.BatteryChargingFull, null, tint = AccentGreen, modifier = Modifier.size(19.dp))
                                 }
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
-                                    Text("Messages", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text("Dynamic Island is ready on Poco C65!", color = TextSecondary, fontSize = 11.sp)
+                                    Text("Charging · ${battery.percent}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text("Fast Charger Connected", color = TextSecondary, fontSize = 11.sp)
                                 }
                             }
                         }
@@ -255,7 +220,7 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Idle", "Music", "Alert").forEachIndexed { idx, label ->
+                    listOf("Idle", "Music", "Charge").forEachIndexed { idx, label ->
                         val selected = previewMode == idx
                         Box(
                             modifier = Modifier
@@ -264,19 +229,14 @@ fun HomeScreen(
                                 .clickable { previewMode = idx }
                                 .padding(horizontal = 14.dp, vertical = 5.dp)
                         ) {
-                            Text(
-                                text = label,
-                                color = if (selected) Color.Black else TextSecondary,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Text(label, color = if (selected) Color.Black else TextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
         }
 
-        // Master Toggle Card
+        // Master Toggle
         GlassCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -284,12 +244,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Enable Dynamic Island",
-                        color = TextPrimary,
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text("Enable Dynamic Island", color = TextPrimary, fontSize = 16.5.sp, fontWeight = FontWeight.Bold)
                     Text(
                         text = if (hasOverlay) "Show floating notch overlay" else "Grant overlay permission in Setup first",
                         color = TextSecondary,
@@ -299,11 +254,7 @@ fun HomeScreen(
                 Switch(
                     checked = config.enabled,
                     onCheckedChange = { wantOn ->
-                        if (wantOn && !hasOverlay) {
-                            onGoToSetup()
-                        } else {
-                            onToggleEnabled(wantOn)
-                        }
+                        if (wantOn && !hasOverlay) onGoToSetup() else onToggleEnabled(wantOn)
                     },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
@@ -313,8 +264,7 @@ fun HomeScreen(
                     )
                 )
             }
-
-            if (!hasOverlay || !hasNotifAccess) {
+            if (!hasOverlay) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(
                     onClick = onGoToSetup,
@@ -322,44 +272,66 @@ fun HomeScreen(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
                 ) {
-                    Text("Finish Setup & MIUI Permissions", fontWeight = FontWeight.SemiBold)
+                    Text("Enable Overlay & MIUI Settings", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
 
-        // Quick Actions
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        // Quick Test Buttons
+        SectionHeader("Try It Live")
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = onTestNotification,
+                onClick = onTestChargingAlert,
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = SurfaceCardElevated)
             ) {
-                Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(18.dp), tint = AccentBlue)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Test Alert", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Rounded.BatteryChargingFull, null, tint = AccentGreen, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Charge", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
-            OutlinedButton(
-                onClick = onApplyPocoPreset,
+            Button(
+                onClick = onStartQuickTimer,
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = SurfaceCardElevated)
             ) {
-                Icon(Icons.Rounded.PhoneAndroid, null, modifier = Modifier.size(18.dp), tint = AccentPurple)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Poco C65 Fit", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Rounded.Timer, null, tint = AccentAmber, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Timer", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Button(
+                onClick = onTestHeadsetAlert,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = SurfaceCardElevated)
+            ) {
+                Icon(Icons.Rounded.Headphones, null, tint = AccentBlue, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Audio", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
-        // Feature summary
-        SectionHeader("What’s Included", "100% on-device · No ads · Play policy compliant")
+        OutlinedButton(
+            onClick = onApplyPocoPreset,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+        ) {
+            Icon(Icons.Rounded.PhoneAndroid, null, tint = AccentPurple, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Apply Poco C65 Teardrop Fit Preset", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+        }
+
+        SectionHeader("What’s Included", "Play-Protect-safe · Installs straight on your phone")
         GlassCard {
-            SummaryRow(Icons.Rounded.MusicNote, AccentPurple, "Music Control", "Play, pause, skip, scrub & live album art")
+            SummaryRow(Icons.Rounded.MusicNote, AccentPurple, "Music Control", "Play, pause, skip, volume slider & equalizer wave")
             Spacer(modifier = Modifier.height(10.dp))
-            SummaryRow(Icons.Rounded.NotificationsActive, AccentBlue, "Smart Notifications", "Pop-up island pill with Open & Dismiss")
+            SummaryRow(Icons.Rounded.BatteryChargingFull, AccentGreen, "Charging & Low Battery", "Live plug-in & battery alert popups")
+            Spacer(modifier = Modifier.height(10.dp))
+            SummaryRow(Icons.Rounded.Timer, AccentAmber, "Live Focus Timer", "Ticking countdown pill with Pause / +1m / Reset")
+            Spacer(modifier = Modifier.height(10.dp))
+            SummaryRow(Icons.Rounded.Headphones, AccentBlue, "Headset Alerts", "Popup when wired headphones connect or unplug")
             Spacer(modifier = Modifier.height(10.dp))
             SummaryRow(Icons.Rounded.Tune, AccentGreen, "Quick Controls", "Torch, Sound/Vibrate, Internet, Bluetooth, Volume, Camera")
             Spacer(modifier = Modifier.height(10.dp))
@@ -379,10 +351,7 @@ private fun SummaryRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(tint.copy(alpha = 0.14f)),
+            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(tint.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))

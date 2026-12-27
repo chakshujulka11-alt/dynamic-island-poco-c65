@@ -1,6 +1,7 @@
 package com.dynamicnotch.app
 
 import android.Manifest
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -36,10 +37,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.dynamicnotch.app.data.AlertType
+import com.dynamicnotch.app.data.IslandAlert
 import com.dynamicnotch.app.data.IslandConfig
 import com.dynamicnotch.app.data.IslandEventBus
 import com.dynamicnotch.app.data.IslandPrefs
-import com.dynamicnotch.app.data.NotificationInfo
+import com.dynamicnotch.app.data.TimerCommand
 import com.dynamicnotch.app.service.IslandOverlayService
 import com.dynamicnotch.app.ui.screens.CustomizeScreen
 import com.dynamicnotch.app.ui.screens.FeaturesScreen
@@ -71,17 +74,16 @@ private fun DynamicNotchRoot() {
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val config by IslandPrefs.config.collectAsState()
+    val battery by IslandEventBus.batteryInfo.collectAsState()
     val serviceRunning by IslandEventBus.serviceRunning.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var hasOverlay by remember { mutableStateOf(PermissionUtils.hasOverlayPermission(context)) }
-    var hasNotifAccess by remember { mutableStateOf(PermissionUtils.hasNotificationListenerPermission(context)) }
     var hasPostNotif by remember { mutableStateOf(PermissionUtils.hasPostNotificationPermission(context)) }
     var ignoringBattery by remember { mutableStateOf(PermissionUtils.isIgnoringBatteryOptimizations(context)) }
 
     fun refreshPermissions() {
         hasOverlay = PermissionUtils.hasOverlayPermission(context)
-        hasNotifAccess = PermissionUtils.hasNotificationListenerPermission(context)
         hasPostNotif = PermissionUtils.hasPostNotificationPermission(context)
         ignoringBattery = PermissionUtils.isIgnoringBatteryOptimizations(context)
     }
@@ -106,6 +108,14 @@ private fun DynamicNotchRoot() {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun requireRunning(action: () -> Unit) {
+        if (!config.enabled || !hasOverlay) {
+            Toast.makeText(context, "Enable Dynamic Island first (grant Overlay in Setup)", Toast.LENGTH_SHORT).show()
+        } else {
+            action()
+        }
     }
 
     Scaffold(
@@ -136,16 +146,12 @@ private fun DynamicNotchRoot() {
             }
         }
     ) { padding ->
-        Box(
-            modifier = Modifier
-                .background(BgDark)
-                .padding(padding)
-        ) {
+        Box(modifier = Modifier.background(BgDark).padding(padding)) {
             when (selectedTab) {
                 0 -> HomeScreen(
                     config = config,
+                    battery = battery,
                     hasOverlay = hasOverlay,
-                    hasNotifAccess = hasNotifAccess,
                     serviceRunning = serviceRunning,
                     onToggleEnabled = { enable ->
                         IslandPrefs.update { it.copy(enabled = enable) }
@@ -159,27 +165,34 @@ private fun DynamicNotchRoot() {
                             IslandOverlayService.stop(context)
                         }
                     },
-                    onTestNotification = {
-                        if (!config.enabled || !hasOverlay) {
-                            Toast.makeText(
-                                context,
-                                "Enable Dynamic Island first (grant Overlay in Setup)",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            val icon = try {
-                                context.packageManager.getApplicationIcon(context.packageName)
-                            } catch (_: Exception) {
-                                null
-                            }
-                            IslandEventBus.triggerTestNotification(
-                                NotificationInfo(
-                                    key = "test-${System.currentTimeMillis()}",
-                                    packageName = context.packageName,
-                                    appName = "Dynamic Island",
-                                    title = "Poco C65 Preview",
-                                    text = "Tap to expand, open, or dismiss!",
-                                    appIcon = icon
+                    onTestChargingAlert = {
+                        requireRunning {
+                            IslandEventBus.emitAlert(
+                                IslandAlert(
+                                    type = AlertType.CHARGING,
+                                    title = "Charging · ${battery.percent}%",
+                                    subtitle = "Poco C65 Fast Charge Preview",
+                                    badgeText = "⚡",
+                                    accentColor = AndroidColor.parseColor("#34D399")
+                                )
+                            )
+                        }
+                    },
+                    onStartQuickTimer = {
+                        requireRunning {
+                            IslandEventBus.sendTimerCommand(TimerCommand.Start(60, "1 min Quick Timer"))
+                            Toast.makeText(context, "1-minute timer started in Dynamic Island!", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onTestHeadsetAlert = {
+                        requireRunning {
+                            IslandEventBus.emitAlert(
+                                IslandAlert(
+                                    type = AlertType.HEADSET,
+                                    title = "Headphones Connected",
+                                    subtitle = "Audio output ready",
+                                    badgeText = "🎧",
+                                    accentColor = AndroidColor.parseColor("#4F8CFF")
                                 )
                             )
                         }
@@ -204,7 +217,6 @@ private fun DynamicNotchRoot() {
                 3 -> SetupScreen(
                     config = config,
                     hasOverlay = hasOverlay,
-                    hasNotifAccess = hasNotifAccess,
                     hasPostNotif = hasPostNotif,
                     ignoringBattery = ignoringBattery,
                     onAcceptDisclosure = {

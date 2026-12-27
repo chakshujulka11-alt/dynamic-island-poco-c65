@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Security
@@ -62,7 +61,6 @@ import com.dynamicnotch.app.util.PermissionUtils
 fun SetupScreen(
     config: IslandConfig,
     hasOverlay: Boolean,
-    hasNotifAccess: Boolean,
     hasPostNotif: Boolean,
     ignoringBattery: Boolean,
     onAcceptDisclosure: () -> Unit,
@@ -72,11 +70,7 @@ fun SetupScreen(
     var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun guardWithDisclosure(action: () -> Unit) {
-        if (config.disclosureAccepted) {
-            action()
-        } else {
-            pendingAction = action
-        }
+        if (config.disclosureAccepted) action() else pendingAction = action
     }
 
     Column(
@@ -86,17 +80,8 @@ fun SetupScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Setup & Privacy",
-            color = TextPrimary,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Text(
-            text = "Follow these steps so Dynamic Island stays smooth and never gets killed by MIUI.",
-            color = TextSecondary,
-            fontSize = 13.sp
-        )
+        Text("Setup & Privacy", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Simple setup — no Notification Listener or Accessibility access required.", color = TextSecondary, fontSize = 13.sp)
 
         SectionHeader("Required Permissions")
         PermissionCard(
@@ -108,27 +93,15 @@ fun SetupScreen(
             buttonLabel = "Grant",
             onClick = { guardWithDisclosure { PermissionUtils.openOverlaySettings(context) } }
         )
-
-        PermissionCard(
-            icon = Icons.Rounded.NotificationsActive,
-            tint = AccentPurple,
-            title = "Notification & Media Access",
-            description = "Reads active music playback & alerts so you can control them from the island. 100% on-device.",
-            granted = hasNotifAccess,
-            buttonLabel = "Grant",
-            onClick = { guardWithDisclosure { PermissionUtils.openNotificationListenerSettings(context) } }
-        )
-
         PermissionCard(
             icon = Icons.Rounded.Security,
             tint = AccentGreen,
             title = "Service Notification (Android 13+)",
-            description = "Keeps the foreground service status notification visible so Android doesn't pause the island.",
+            description = "Keeps the foreground service status visible so Android doesn't pause the island.",
             granted = hasPostNotif,
             buttonLabel = "Allow",
             onClick = onRequestPostNotif
         )
-
         PermissionCard(
             icon = Icons.Rounded.BatterySaver,
             tint = AccentAmber,
@@ -139,24 +112,18 @@ fun SetupScreen(
             onClick = { PermissionUtils.openBatteryOptimizationSettings(context) }
         )
 
-        SectionHeader(
-            "Poco C65 / MIUI Guide",
-            "Important on Xiaomi, Redmi & Poco phones running MIUI 14 / HyperOS."
-        )
+        SectionHeader("Poco C65 / MIUI Guide", "Important on Xiaomi, Redmi & Poco phones.")
         GlassCard {
             Text(
                 text = "1. Enable Autostart so the island starts automatically.\n" +
                     "2. Open Other Permissions → enable 'Display pop-up windows while running in the background'.\n" +
-                    "3. In Recents, long-press Dynamic Island and tap the Lock icon so 'Clear All' won't kill it.",
+                    "3. In Recents, long-press Dynamic Island and tap Lock so 'Clear All' won't stop it.",
                 color = TextSecondary,
                 fontSize = 13.sp,
                 lineHeight = 20.sp
             )
             Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { PermissionUtils.openMiuiAutostart(context) },
                     modifier = Modifier.weight(1f),
@@ -178,17 +145,18 @@ fun SetupScreen(
             }
         }
 
-        SectionHeader("Google Play Policy & Privacy")
+        SectionHeader("Play Protect & Privacy")
         GlassCard {
             Row(verticalAlignment = Alignment.Top) {
                 Icon(Icons.Rounded.PrivacyTip, null, tint = AccentGreen, modifier = Modifier.size(22.dp))
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "• No AccessibilityService abuse\n" +
-                        "• No INTERNET permission — zero data ever leaves your phone\n" +
-                        "• No QUERY_ALL_PACKAGES permission (uses standard launcher query)\n" +
-                        "• Compliant Android Settings Panels for quick controls\n" +
-                        "• No ads, trackers, or background analytics",
+                    text = "• NO Notification Listener (passes Play Protect direct install)\n" +
+                        "• NO AccessibilityService\n" +
+                        "• NO SMS or Call Log permissions\n" +
+                        "• NO INTERNET permission — 100% offline & private\n" +
+                        "• NO QUERY_ALL_PACKAGES permission\n" +
+                        "• Zero ads, trackers, or analytics",
                     color = TextSecondary,
                     fontSize = 12.5.sp,
                     lineHeight = 19.sp
@@ -203,29 +171,22 @@ fun SetupScreen(
         AlertDialog(
             onDismissRequest = { pendingAction = null },
             containerColor = SurfaceCard,
-            title = {
-                Text("Permission Disclosure", color = TextPrimary, fontWeight = FontWeight.Bold)
-            },
+            title = { Text("Overlay Disclosure", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    text = "Dynamic Island uses:\n\n" +
-                        "• Display Over Other Apps to draw the floating pill at the top of your screen.\n" +
-                        "• Notification Access solely to show incoming notification previews and control your currently playing music.\n\n" +
-                        "All data stays strictly on your device and is never stored, uploaded, or shared. This app does not request internet access or Accessibility permissions.",
+                    text = "Dynamic Island uses Display Over Other Apps solely to draw the floating Dynamic Island pill at the top of your screen for music controls, timers, charging status, quick controls, and app shortcuts.\n\nNo personal data is read, stored, or transmitted anywhere.",
                     color = TextSecondary,
                     fontSize = 13.sp,
                     lineHeight = 19.sp
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        val action = pendingAction
-                        pendingAction = null
-                        onAcceptDisclosure()
-                        action?.invoke()
-                    }
-                ) {
+                TextButton(onClick = {
+                    val action = pendingAction
+                    pendingAction = null
+                    onAcceptDisclosure()
+                    action?.invoke()
+                }) {
                     Text("I Understand", color = AccentBlue, fontWeight = FontWeight.Bold)
                 }
             },
@@ -251,10 +212,7 @@ private fun PermissionCard(
     GlassCard(contentPadding = 14) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tint.copy(alpha = 0.14f)),
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))

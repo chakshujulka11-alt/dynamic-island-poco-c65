@@ -8,8 +8,10 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.os.Build
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.view.KeyEvent
 import android.widget.Toast
 import com.dynamicnotch.app.data.IslandEventBus
 import com.dynamicnotch.app.data.QuickAppInfo
@@ -27,6 +29,39 @@ object QuickControlActions {
             QuickControlId.CAMERA -> openIntentSafe(context, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
             QuickControlId.DND -> openDndSettings(context)
             QuickControlId.SETTINGS -> openIntentSafe(context, Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    /** Sends standard hardware media key events (works with Spotify, YT Music, etc. without NotificationListener!) */
+    fun sendMediaKey(context: Context, keyCode: Int) {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val now = SystemClock.uptimeMillis()
+        try {
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        } catch (_: Exception) {
+        }
+    }
+
+    fun isMusicActive(context: Context): Boolean {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return am.isMusicActive
+    }
+
+    fun getMusicVolumePercent(context: Context): Int {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 50
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        return ((current * 100f) / max).toInt().coerceIn(0, 100)
+    }
+
+    fun setMusicVolumePercent(context: Context, percent: Int) {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val target = ((percent.coerceIn(0, 100) * max) / 100f).toInt().coerceIn(0, max)
+        try {
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        } catch (_: Exception) {
         }
     }
 
@@ -108,6 +143,20 @@ object QuickControlActions {
         }
     }
 
+    fun openMusicPlayer(context: Context, favoritePackage: String) {
+        if (favoritePackage.isNotBlank()) {
+            val intent = context.packageManager.getLaunchIntentForPackage(favoritePackage)
+            if (intent != null) {
+                openIntentSafe(context, intent)
+                return
+            }
+        }
+        val musicIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC)
+        openIntentSafe(context, musicIntent) {
+            Toast.makeText(context, "Pick your favorite music app in Features", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun launchApp(context: Context, packageName: String) {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -131,7 +180,7 @@ object QuickControlActions {
             .map { info ->
                 QuickAppInfo(
                     packageName = info.activityInfo.packageName,
-                    label = info.loadLabel(pm)?.toString() ?: info.activityInfo.packageName,
+                    label = info.loadLabel(pm).toString(),
                     icon = try { info.loadIcon(pm) } catch (_: Exception) { null }
                 )
             }

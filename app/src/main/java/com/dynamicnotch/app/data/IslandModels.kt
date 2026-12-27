@@ -1,17 +1,16 @@
 package com.dynamicnotch.app.data
 
-import android.app.PendingIntent
-import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 
 enum class IslandMode {
     IDLE,
     COMPACT_MUSIC,
-    NOTIFICATION,
+    COMPACT_TIMER,
+    ALERT_BANNER,
     EXPANDED_MUSIC,
     EXPANDED_CONTROLS,
     EXPANDED_APPS,
-    EXPANDED_NOTIFICATION
+    EXPANDED_TIMER
 }
 
 enum class QuickControlId(val label: String) {
@@ -25,31 +24,45 @@ enum class QuickControlId(val label: String) {
     SETTINGS("Settings")
 }
 
-data class MediaInfo(
-    val packageName: String = "",
-    val title: String = "",
-    val artist: String = "",
-    val isPlaying: Boolean = false,
-    val positionMs: Long = 0L,
-    val durationMs: Long = 0L,
-    val albumArt: Bitmap? = null,
-    val accentColor: Int = 0xFF4F8CFF.toInt(),
-    val updatedAtMs: Long = System.currentTimeMillis()
-) {
-    val hasTrack: Boolean
-        get() = title.isNotBlank() || artist.isNotBlank()
+enum class AlertType {
+    CHARGING,
+    BATTERY_LOW,
+    HEADSET,
+    TIMER_DONE,
+    CUSTOM
 }
 
-data class NotificationInfo(
-    val key: String = "",
-    val packageName: String = "",
-    val appName: String = "",
+data class IslandAlert(
+    val id: String = System.currentTimeMillis().toString(),
+    val type: AlertType = AlertType.CUSTOM,
     val title: String = "",
-    val text: String = "",
-    val appIcon: Drawable? = null,
-    val contentIntent: PendingIntent? = null,
-    val postedAtMs: Long = System.currentTimeMillis()
+    val subtitle: String = "",
+    val badgeText: String = "",
+    val accentColor: Int = 0xFF34D399.toInt()
 )
+
+data class BatteryInfo(
+    val percent: Int = 100,
+    val isCharging: Boolean = false,
+    val isFastCharging: Boolean = false,
+    val temperatureC: Float = 0f
+)
+
+data class TimerInfo(
+    val totalSeconds: Int = 0,
+    val remainingSeconds: Int = 0,
+    val isRunning: Boolean = false,
+    val label: String = "Focus Timer"
+) {
+    val isActive: Boolean
+        get() = totalSeconds > 0 && remainingSeconds > 0
+
+    fun formatted(): String {
+        val m = (remainingSeconds / 60).coerceAtLeast(0)
+        val s = (remainingSeconds % 60).coerceAtLeast(0)
+        return "%02d:%02d".format(m, s)
+    }
+}
 
 data class QuickAppInfo(
     val packageName: String,
@@ -73,17 +86,21 @@ data class IslandConfig(
     // Behavior
     val hideInLandscape: Boolean = true,
     val hapticFeedback: Boolean = true,
-    val autoCollapseSeconds: Int = 6,
+    val autoCollapseSeconds: Int = 4,
     val showMediaWave: Boolean = true,
 
-    // Feature toggles
+    // Feature toggles (all 100% Play-Protect-safe, no restricted permissions!)
     val musicEnabled: Boolean = true,
-    val notificationsEnabled: Boolean = true,
+    val chargingAlertsEnabled: Boolean = true,
+    val headsetAlertsEnabled: Boolean = true,
+    val timerEnabled: Boolean = true,
     val quickControlsEnabled: Boolean = true,
     val quickAppsEnabled: Boolean = true,
-    val alwaysShowIdlePill: Boolean = true,
 
-    // Quick Apps list (package names)
+    // Optional preferred music player package (e.g. Spotify, YT Music)
+    val favoriteMusicPackage: String = "",
+
+    // Quick Apps list (package names, max 6)
     val quickAppPackages: List<String> = emptyList(),
 
     // Active quick controls order
@@ -96,10 +113,7 @@ data class IslandConfig(
         QuickControlId.CAMERA
     ),
 
-    // Ignored notification packages (comma separated stored)
-    val blockedNotifPackages: Set<String> = emptySet(),
-
-    // Prominent disclosure accepted flag (Google Play compliance)
+    // Prominent disclosure accepted flag
     val disclosureAccepted: Boolean = false
 ) {
     companion object {

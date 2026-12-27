@@ -33,27 +33,31 @@ jobs:
         run: gradle assembleDebug --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk DynamicIsland-PocoC65-v1.0.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk DynamicIsland-PocoC65-v2.0.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DynamicIsland-PocoC65-debug
-          path: DynamicIsland-PocoC65-v1.0.0.apk
+          name: DynamicIsland-PocoC65-v2.0.0
+          path: DynamicIsland-PocoC65-v2.0.0.apk
           retention-days: 30
 
-      - name: Attach APK to GitHub Release v1.0.0
+      - name: Attach APK to GitHub Release v2.0.0
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: Dynamic Island v1.0.0 (Poco C65 / MIUI)
-          files: DynamicIsland-PocoC65-v1.0.0.apk
+          tag_name: v2.0.0
+          name: Dynamic Island v2.0.0 (Poco C65 · Direct Install)
+          files: DynamicIsland-PocoC65-v2.0.0.apk
+          make_latest: "true"
           body: |
-            First release of Dynamic Island for Poco C65 (MIUI 14 / HyperOS).
-            - Music Control (album art, waveform, seek bar, play/pause/skip)
-            - Smart Notifications (expand, Open, Dismiss)
-            - Quick Controls (Torch, Sound/Vibrate, Internet, Bluetooth, Volume, Camera)
-            - Quick Apps drawer (pin up to 6 apps)
-            - Poco C65 Teardrop Preset & MIUI Setup Guide
-            - Google Play–compliant permissions (no AccessibilityService, no INTERNET, no QUERY_ALL_PACKAGES)
+            Play-Protect-safe direct-install build for Poco C65 (MIUI 14 / HyperOS) — installs straight from your browser with NO laptop/ADB required!
+
+            ### What's New in v2.0.0
+            - **Direct Browser Install:** Removed `BIND_NOTIFICATION_LISTENER_SERVICE` so Google Play Protect Enhanced Fraud Protection no longer blocks installation.
+            - **Music Control:** Live audio detection (`isMusicActive`), animated equalizer wave, real Play/Pause/Next/Previous media keys (`dispatchMediaKeyEvent`), live volume slider & favorite music app shortcut.
+            - **Charging & Low Battery Alerts:** Glowing plug-in/unplug battery percentage alerts + low battery warning (≤20%).
+            - **Live Focus Timer:** Ticking countdown pill inside the Dynamic Island with `1m / 5m / 15m / 25m` presets, Pause/Resume, `+1m`, and Reset.
+            - **Headset Alerts:** Popup when wired earphones connect or disconnect.
+            - **Quick Controls:** Torch, Sound/Vibrate, Internet panel, Bluetooth, Volume panel, and Camera.
+            - **Quick Apps:** Pin up to 6 favorite apps inside the island.

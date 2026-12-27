@@ -10,21 +10,11 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
-import com.dynamicnotch.app.service.IslandNotificationListener
 
 object PermissionUtils {
 
     fun hasOverlayPermission(context: Context): Boolean {
         return Settings.canDrawOverlays(context)
-    }
-
-    fun hasNotificationListenerPermission(context: Context): Boolean {
-        val cn = ComponentName(context, IslandNotificationListener::class.java)
-        val flat = Settings.Secure.getString(
-            context.contentResolver,
-            "enabled_notification_listeners"
-        ) ?: return false
-        return flat.contains(cn.flattenToString()) || flat.contains(cn.flattenToShortString())
     }
 
     fun hasPostNotificationPermission(context: Context): Boolean {
@@ -43,26 +33,11 @@ object PermissionUtils {
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
-    fun isMiuiDevice(): Boolean {
-        val manufacturer = Build.MANUFACTURER.lowercase()
-        val brand = Build.BRAND.lowercase()
-        return manufacturer.contains("xiaomi") || brand.contains("poco") ||
-            brand.contains("redmi") || brand.contains("xiaomi")
-    }
-
     fun openOverlaySettings(context: Context) {
         val intent = Intent(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
             Uri.parse("package:${context.packageName}")
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        safeStart(context, intent) {
-            safeStart(context, Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }
-
-    fun openNotificationListenerSettings(context: Context) {
-        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         safeStart(context, intent) {
             safeStart(context, Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }

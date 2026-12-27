@@ -22,12 +22,13 @@ object IslandPrefs {
     private const val KEY_AUTO_COLLAPSE = "auto_collapse_sec"
     private const val KEY_SHOW_WAVE = "show_media_wave"
     private const val KEY_MUSIC_ENABLED = "music_enabled"
-    private const val KEY_NOTIF_ENABLED = "notif_enabled"
+    private const val KEY_CHARGING_ENABLED = "charging_alerts_enabled"
+    private const val KEY_HEADSET_ENABLED = "headset_alerts_enabled"
+    private const val KEY_TIMER_ENABLED = "timer_enabled"
     private const val KEY_CONTROLS_ENABLED = "controls_enabled"
     private const val KEY_APPS_ENABLED = "apps_enabled"
-    private const val KEY_ALWAYS_IDLE = "always_show_idle"
+    private const val KEY_FAV_MUSIC_PKG = "fav_music_pkg"
     private const val KEY_QUICK_APPS = "quick_apps_csv"
-    private const val KEY_BLOCKED_NOTIFS = "blocked_notifs_csv"
     private const val KEY_DISCLOSURE_ACCEPTED = "disclosure_accepted"
 
     private lateinit var prefs: SharedPreferences
@@ -43,7 +44,6 @@ object IslandPrefs {
 
     private fun load(): IslandConfig {
         val appsCsv = prefs.getString(KEY_QUICK_APPS, "") ?: ""
-        val blockedCsv = prefs.getString(KEY_BLOCKED_NOTIFS, "") ?: ""
         return IslandConfig(
             enabled = prefs.getBoolean(KEY_ENABLED, false),
             startOnBoot = prefs.getBoolean(KEY_START_ON_BOOT, true),
@@ -55,15 +55,16 @@ object IslandPrefs {
             borderGlowEnabled = prefs.getBoolean(KEY_BORDER_GLOW, true),
             hideInLandscape = prefs.getBoolean(KEY_HIDE_LANDSCAPE, true),
             hapticFeedback = prefs.getBoolean(KEY_HAPTIC, true),
-            autoCollapseSeconds = prefs.getInt(KEY_AUTO_COLLAPSE, 6),
+            autoCollapseSeconds = prefs.getInt(KEY_AUTO_COLLAPSE, 4),
             showMediaWave = prefs.getBoolean(KEY_SHOW_WAVE, true),
             musicEnabled = prefs.getBoolean(KEY_MUSIC_ENABLED, true),
-            notificationsEnabled = prefs.getBoolean(KEY_NOTIF_ENABLED, true),
+            chargingAlertsEnabled = prefs.getBoolean(KEY_CHARGING_ENABLED, true),
+            headsetAlertsEnabled = prefs.getBoolean(KEY_HEADSET_ENABLED, true),
+            timerEnabled = prefs.getBoolean(KEY_TIMER_ENABLED, true),
             quickControlsEnabled = prefs.getBoolean(KEY_CONTROLS_ENABLED, true),
             quickAppsEnabled = prefs.getBoolean(KEY_APPS_ENABLED, true),
-            alwaysShowIdlePill = prefs.getBoolean(KEY_ALWAYS_IDLE, true),
+            favoriteMusicPackage = prefs.getString(KEY_FAV_MUSIC_PKG, "") ?: "",
             quickAppPackages = appsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() },
-            blockedNotifPackages = blockedCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
             disclosureAccepted = prefs.getBoolean(KEY_DISCLOSURE_ACCEPTED, false)
         )
     }
@@ -86,12 +87,13 @@ object IslandPrefs {
                 .putInt(KEY_AUTO_COLLAPSE, updated.autoCollapseSeconds)
                 .putBoolean(KEY_SHOW_WAVE, updated.showMediaWave)
                 .putBoolean(KEY_MUSIC_ENABLED, updated.musicEnabled)
-                .putBoolean(KEY_NOTIF_ENABLED, updated.notificationsEnabled)
+                .putBoolean(KEY_CHARGING_ENABLED, updated.chargingAlertsEnabled)
+                .putBoolean(KEY_HEADSET_ENABLED, updated.headsetAlertsEnabled)
+                .putBoolean(KEY_TIMER_ENABLED, updated.timerEnabled)
                 .putBoolean(KEY_CONTROLS_ENABLED, updated.quickControlsEnabled)
                 .putBoolean(KEY_APPS_ENABLED, updated.quickAppsEnabled)
-                .putBoolean(KEY_ALWAYS_IDLE, updated.alwaysShowIdlePill)
+                .putString(KEY_FAV_MUSIC_PKG, updated.favoriteMusicPackage)
                 .putString(KEY_QUICK_APPS, updated.quickAppPackages.joinToString(","))
-                .putString(KEY_BLOCKED_NOTIFS, updated.blockedNotifPackages.joinToString(","))
                 .putBoolean(KEY_DISCLOSURE_ACCEPTED, updated.disclosureAccepted)
                 .apply()
         }
